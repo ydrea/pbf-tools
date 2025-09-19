@@ -1,0 +1,645 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enhanced Vector Tile Layer Inspector</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.vectorgrid@1.3.0/dist/Leaflet.VectorGrid.bundled.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #2c3e50;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 900px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+        header {
+            grid-column: 1 / -1;
+            text-align: center;
+            margin-bottom: 20px;
+            padding: 25px;
+            background: linear-gradient(135deg, #3498db 0%, #2c3e50 100%);
+            color: white;
+            border-radius: 12px;
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.15);
+        }
+        h1 {
+            margin-bottom: 10px;
+            font-size: 2.5rem;
+        }
+        .description {
+            max-width: 800px;
+            margin: 0 auto;
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.1);
+            height: fit-content;
+        }
+        #map {
+            height: 500px;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        button {
+            padding: 12px 20px;
+            background: linear-gradient(to bottom, #3498db, #2980b9);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+            flex: 1;
+            min-width: 150px;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+            background: linear-gradient(to bottom, #2980b9, #256a9e);
+        }
+        #clearBtn {
+            background: linear-gradient(to bottom, #e74c3c, #c0392b);
+        }
+        #clearBtn:hover {
+            background: linear-gradient(to bottom, #c0392b, #a23526);
+        }
+        #exportBtn {
+            background: linear-gradient(to bottom, #27ae60, #219653);
+        }
+        #exportBtn:hover {
+            background: linear-gradient(to bottom, #219653, #1e8449);
+        }
+        #output {
+            height: 400px;
+            overflow-y: auto;
+            padding: 15px;
+            background-color: #f8f9fa;
+            border-radius: 8px;
+            border: 1px solid #e9ecef;
+            margin-top: 20px;
+        }
+        .layer-item {
+            margin: 12px 0;
+            padding: 12px;
+            background: linear-gradient(to right, #e8f4fc, #ffffff);
+            border-left: 4px solid #3498db;
+            border-radius: 6px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+        }
+        .layer-class {
+            font-weight: bold;
+            color: #2980b9;
+            font-size: 1.1em;
+        }
+        .layer-subclass {
+            font-weight: 600;
+            color: #2c3e50;
+        }
+        .layer-properties {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px dashed #ddd;
+            color: #7f8c8d;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 13px;
+        }
+        .prop-name {
+            font-weight: 600;
+            color: #2c3e50;
+        }
+        .coords-panel {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 12px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+            font-size: 14px;
+        }
+        .legend {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            z-index: 1000;
+            max-width: 200px;
+        }
+        .legend h4 {
+            margin: 0 0 12px;
+            color: #2c3e50;
+            font-size: 16px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            margin-right: 8px;
+            border-radius: 4px;
+        }
+        .stats {
+            display: flex;
+            justify-content: space-around;
+            margin-top: 15px;
+            padding: 12px;
+            background: #e8f4fc;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+        .stat-value {
+            color: #2980b9;
+            font-size: 1.2rem;
+        }
+        h3 {
+            margin-bottom: 15px;
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 8px;
+        }
+        .instructions {
+            background: #e8f4fc;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .instructions ul {
+            margin-left: 20px;
+            margin-top: 10px;
+        }
+        .instructions li {
+            margin-bottom: 8px;
+        }
+        .filter-controls {
+            margin: 15px 0;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .filter-controls input {
+            padding: 8px 12px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            flex: 1;
+            min-width: 150px;
+        }
+        .tab-controls {
+            display: flex;
+            margin-bottom: 15px;
+            border-bottom: 1px solid #ddd;
+        }
+        .tab {
+            padding: 10px 20px;
+            cursor: pointer;
+            border-bottom: 3px solid transparent;
+        }
+        .tab.active {
+            border-bottom: 3px solid #3498db;
+            font-weight: 600;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Enhanced Vector Tile Layer Inspector</h1>
+        <p class="description">Discover and analyze all layers in your vector tiles</p>
+    </header>
+
+    <div class="container">
+        <div class="card">
+            <h3>Interactive Map</h3>
+            <div id="map"></div>
+            <div class="coords-panel" id="coords">Click on the map to get coordinates</div>
+            <div class="legend">
+                <h4>Active Layers</h4>
+                <div class="legend-item">
+                    <div class="legend-color" style="background-color: #4caf50;"></div>
+                    <span>Woods (class: wood)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background-color: #2e7d32;"></div>
+                    <span>Forest (class: wood, subclass: forest)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background-color: #d7ccc8;"></div>
+                    <span>Farmland</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background-color: #ff6b6b;"></div>
+                    <span>Roads</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h3>Layer Analysis</h3>
+            <div class="instructions">
+                <p>This tool helps you discover and analyze all layers in your vector tiles:</p>
+                <ul>
+                    <li>Click on map features to discover their properties</li>
+                    <li>Filter layers by class or subclass</li>
+                    <li>Export your layer data for reference</li>
+                </ul>
+            </div>
+            
+            <div class="tab-controls">
+                <div class="tab active" data-tab="layers">Discovered Layers</div>
+                <div class="tab" data-tab="stats">Statistics</div>
+            </div>
+            
+            <div class="tab-content active" id="layers-tab">
+                <div class="filter-controls">
+                    <input type="text" id="classFilter" placeholder="Filter by class...">
+                    <input type="text" id="subclassFilter" placeholder="Filter by subclass...">
+                </div>
+                
+                <div class="controls">
+                    <button id="discoverBtn">Discover Layers</button>
+                    <button id="clearBtn">Clear Results</button>
+                    <button id="exportBtn">Export Data</button>
+                </div>
+                
+                <div class="stats">
+                    <div class="stat">
+                        <div>Unique Layers</div>
+                        <div class="stat-value" id="layerCount">0</div>
+                    </div>
+                    <div class="stat">
+                        <div>Total Clicks</div>
+                        <div class="stat-value" id="clickCount">0</div>
+                    </div>
+                </div>
+                
+                <div id="output">
+                    <p>Click "Discover Layers" and then click on map features to identify their structure.</p>
+                    <p>Discovered layers will appear here with their class and subclass properties.</p>
+                </div>
+            </div>
+            
+            <div class="tab-content" id="stats-tab">
+                <h4>Layer Statistics</h4>
+                <div id="statsOutput">
+                    <p>Statistics will appear here as you discover layers.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize the map
+        var map = L.map('map').setView([45.1, 15.2], 8);
+        
+        // Add OSM base layer
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            opacity: 0.7
+        }).addTo(map);
+        
+        // Store discovered layers and click count
+        var discoveredLayers = new Map();
+        var clickCount = 0;
+        var discoveryLayer = null;
+        
+        // Safe property access function to prevent errors
+        function safeGet(obj, path, defaultValue = 'N/A') {
+            if (!obj) return defaultValue;
+            
+            const pathParts = path.split('.');
+            let current = obj;
+            
+            for (const part of pathParts) {
+                if (current[part] === undefined || current[part] === null) {
+                    return defaultValue;
+                }
+                current = current[part];
+            }
+            
+            return current;
+        }
+        
+        // Function to get style based on class and subclass
+        function getStyle(feature) {
+            const props = safeGet(feature, 'properties', {});
+            const cls = safeGet(props, 'class', 'unknown');
+            const subclass = safeGet(props, 'subclass', 'unknown');
+            
+            // Handle wood/forest specifically
+            if (cls === 'wood') {
+                if (subclass === 'forest') {
+                    return { fillColor: '#2e7d32', fillOpacity: 0.8, weight: 0 };
+                } else {
+                    return { fillColor: '#4caf50', fillOpacity: 0.8, weight: 0 };
+                }
+            }
+            
+            // Handle other classes
+            switch(cls) {
+                case 'farmland':
+                    return { fillColor: '#d7ccc8', fillOpacity: 0.7, weight: 0 };
+                case 'road':
+                    return { color: '#ff6b6b', weight: 1, opacity: 0.8 };
+                case 'boundary':
+                    return { color: '#ff0000', weight: 3, opacity: 0.9 };
+                case 'admin':
+                    return { color: '#ff6b6b', weight: 2, opacity: 0.8 };
+                default:
+                    return { 
+                        color: '#cccccc', 
+                        weight: 1, 
+                        opacity: 0.5,
+                        fillColor: '#cccccc',
+                        fillOpacity: 0.2
+                    };
+            }
+        }
+        
+        // Function to discover layers
+        function discoverLayers() {
+            try {
+                // Clear previous results but keep the discovered layers data
+                document.getElementById('output').innerHTML = '<p class="success">Discovery active. Click on map features to inspect their layer structure.</p>';
+                
+                // Remove any existing discovery layer
+                if (discoveryLayer) {
+                    map.removeLayer(discoveryLayer);
+                }
+                
+                // Create a discovery layer with a function-based style
+                discoveryLayer = L.vectorGrid.protobuf(
+                    'https://mjestopodsuncem.synology.me/tiles/osm_croatia/{z}/{x}/{y}.pbf',
+                    {
+                        vectorTileLayerStyles: {
+                            // Use a function to determine style based on properties
+                            'landuse': function(properties) {
+                                return getStyle({properties: properties});
+                            },
+                            'natural': function(properties) {
+                                return getStyle({properties: properties});
+                            },
+                            'transportation': function(properties) {
+                                return getStyle({properties: properties});
+                            },
+                            'boundary': function(properties) {
+                                return getStyle({properties: properties});
+                            },
+                            'water': function(properties) {
+                                return getStyle({properties: properties});
+                            }
+                        },
+                        maxNativeZoom: 14,
+                        maxZoom: 19,
+                        interactive: true
+                    }
+                ).addTo(map);
+                
+                // Set up click event to capture layer information
+                discoveryLayer.on('click', function(e) {
+                    try {
+                        // Safe access to event properties
+                        const layer = safeGet(e, 'layer');
+                        const properties = safeGet(e, 'layer.properties', {});
+                        const latlng = safeGet(e, 'latlng');
+                        
+                        if (layer && properties) {
+                            // Use class and subclass as the identifier
+                            const layerClass = safeGet(properties, 'class', 'unknown');
+                            const subclass = safeGet(properties, 'subclass', 'unknown');
+                            const layerKey = `${layerClass}:${subclass}`;
+                            
+                            // Always update the output display, even if we've seen this layer before
+                            if (!discoveredLayers.has(layerKey)) {
+                                discoveredLayers.set(layerKey, properties);
+                                // Update layer count
+                                document.getElementById('layerCount').textContent = discoveredLayers.size;
+                            }
+                            
+                            // Update click count
+                            clickCount++;
+                            document.getElementById('clickCount').textContent = clickCount;
+                            
+                            // Log to console
+                            console.log('Layer properties:', properties);
+                            
+                            // Update the output display
+                            updateOutput();
+                            updateStats();
+                            
+                            // Update last click coordinates with safe access
+                            if (latlng) {
+                                const coords = latlng.lat.toFixed(6) + ', ' + latlng.lng.toFixed(6);
+                                document.getElementById('coords').innerHTML = 'Coordinates: ' + coords;
+                            }
+                        }
+                    } catch (err) {
+                        console.error('Error processing layer click:', err);
+                        const errorMessage = safeGet(err, 'message', 'Unknown error');
+                        document.getElementById('output').innerHTML += 
+                            `<p class="error">Error processing layer: ${errorMessage}</p>`;
+                    }
+                });
+                
+                // Handle any errors from the vector layer itself
+                discoveryLayer.on('error', function(e) {
+                    console.error('Vector layer error:', e);
+                    const errorMessage = safeGet(e, 'message', 'Unknown error');
+                    document.getElementById('output').innerHTML += 
+                        `<p class="error">Vector layer error: ${errorMessage}</p>`;
+                });
+                
+            } catch (err) {
+                console.error('Error setting up discovery layer:', err);
+                const errorMessage = safeGet(err, 'message', 'Unknown error');
+                document.getElementById('output').innerHTML = 
+                    `<p class="error">Error setting up discovery: ${errorMessage}</p>`;
+            }
+        }
+        
+        // Function to update the output display
+        function updateOutput() {
+            var outputDiv = document.getElementById('output');
+            var html = '<h4>Discovered Layer Structure:</h4>';
+            
+            if (discoveredLayers.size === 0) {
+                html += '<p>No layers discovered yet. Click on features in the map.</p>';
+            } else {
+                const classFilter = document.getElementById('classFilter').value.toLowerCase();
+                const subclassFilter = document.getElementById('subclassFilter').value.toLowerCase();
+                
+                let filteredCount = 0;
+                
+                html += `<p>Found ${discoveredLayers.size} unique layer types (${clickCount} total clicks):</p>`;
+                
+                discoveredLayers.forEach((properties, key) => {
+                    const [layerClass, subclass] = key.split(':');
+                    
+                    // Apply filters
+                    if (classFilter && !layerClass.toLowerCase().includes(classFilter)) return;
+                    if (subclassFilter && !subclass.toLowerCase().includes(subclassFilter)) return;
+                    
+                    filteredCount++;
+                    
+                    html += `<div class="layer-item">
+                        <div><span class="layer-class">${layerClass}</span> : <span class="layer-subclass">${subclass}</span></div>
+                        <div class="layer-properties">`;
+                    
+                    // Add all properties
+                    for (const [prop, value] of Object.entries(properties)) {
+                        if (prop !== 'class' && prop !== 'subclass') {
+                            html += `<span class="prop-name">${prop}</span>: <strong>${value}</strong><br>`;
+                        }
+                    }
+                    
+                    html += `</div></div>`;
+                });
+                
+                if (filteredCount === 0) {
+                    html += '<p>No layers match your filters.</p>';
+                }
+            }
+            
+            outputDiv.innerHTML = html;
+        }
+        
+        // Function to update statistics
+        function updateStats() {
+            const statsOutput = document.getElementById('statsOutput');
+            
+            if (discoveredLayers.size === 0) {
+                statsOutput.innerHTML = '<p>No statistics available yet. Discover some layers first.</p>';
+                return;
+            }
+            
+            // Count layers by class
+            const classCounts = {};
+            discoveredLayers.forEach((properties, key) => {
+                const [layerClass] = key.split(':');
+                classCounts[layerClass] = (classCounts[layerClass] || 0) + 1;
+            });
+            
+            let html = `<p>Discovered ${discoveredLayers.size} unique layer types:</p>`;
+            html += '<ul>';
+            
+            for (const [layerClass, count] of Object.entries(classCounts)) {
+                html += `<li><strong>${layerClass}</strong>: ${count} type${count !== 1 ? 's' : ''}</li>`;
+            }
+            
+            html += '</ul>';
+            statsOutput.innerHTML = html;
+        }
+        
+        // Function to clear results
+        function clearResults() {
+            discoveredLayers.clear();
+            clickCount = 0;
+            document.getElementById('output').innerHTML = '<p>Results cleared. Click "Discover Layers" to start again.</p>';
+            document.getElementById('layerCount').textContent = '0';
+            document.getElementById('clickCount').textContent = '0';
+            document.getElementById('statsOutput').innerHTML = '<p>Statistics will appear here as you discover layers.</p>';
+            
+            if (discoveryLayer) {
+                map.removeLayer(discoveryLayer);
+                discoveryLayer = null;
+            }
+        }
+        
+        // Function to export data
+        function exportData() {
+            if (discoveredLayers.size === 0) {
+                alert('No data to export. Discover some layers first.');
+                return;
+            }
+            
+            const data = {
+                discoveredLayers: Array.from(discoveredLayers.entries()),
+                totalClicks: clickCount,
+                timestamp: new Date().toISOString()
+            };
+            
+            const dataStr = JSON.stringify(data, null, 2);
+            const dataBlob = new Blob([dataStr], {type: 'application/json'});
+            
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `vector-tile-layers-${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+        
+        // Set up button event listeners
+        document.getElementById('discoverBtn').addEventListener('click', discoverLayers);
+        document.getElementById('clearBtn').addEventListener('click', clearResults);
+        document.getElementById('exportBtn').addEventListener('click', exportData);
+        
+        // Set up filter event listeners
+        document.getElementById('classFilter').addEventListener('input', updateOutput);
+        document.getElementById('subclassFilter').addEventListener('input', updateOutput);
+        
+        // Set up tab controls
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', function() {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                
+                this.classList.add('active');
+                document.getElementById(`${this.dataset.tab}-tab`).classList.add('active');
+            });
+        });
+        
+        // Add click coordinates display
+        map.on('click', function(e) {
+            var coords = e.latlng.lat.toFixed(6) + ', ' + e.latlng.lng.toFixed(6);
+            console.log('Clicked at:', coords);
+            document.getElementById('coords').innerHTML = 'Coordinates: ' + coords;
+        });
+
+        // Start with discovery mode active
+        discoverLayers();
+    </script>
+</body>
+</html>

@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vector Tile Layer Styling Guide</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.vectorgrid@1.3.0/dist/Leaflet.VectorGrid.bundled.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.6;
+            color: #2c3e50;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+        @media (max-width: 900px) {
+            .container {
+                grid-template-columns: 1fr;
+            }
+        }
+        header {
+            grid-column: 1 / -1;
+            text-align: center;
+            margin-bottom: 20px;
+            padding: 25px;
+            background: linear-gradient(135deg, #3498db 0%, #2c3e50 100%);
+            color: white;
+            border-radius: 12px;
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.15);
+        }
+        h1 {
+            margin-bottom: 10px;
+            font-size: 2.5rem;
+        }
+        .description {
+            max-width: 800px;
+            margin: 0 auto;
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.1);
+            height: fit-content;
+        }
+        #map {
+            height: 500px;
+            border-radius: 10px;
+            overflow: hidden;
+        }
+        .code-block {
+            background: #2c3e50;
+            color: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Consolas', 'Monaco', monospace;
+            font-size: 14px;
+            margin: 15px 0;
+            overflow-x: auto;
+        }
+        .instructions {
+            background: #e8f4fc;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .instructions ul {
+            margin-left: 20px;
+            margin-top: 10px;
+        }
+        .instructions li {
+            margin-bottom: 8px;
+        }
+        .coords-panel {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 12px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+            font-size: 14px;
+        }
+        .legend {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            z-index: 1000;
+            max-width: 200px;
+        }
+        .legend h4 {
+            margin: 0 0 12px;
+            color: #2c3e50;
+            font-size: 16px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .legend-color {
+            width: 20px;
+            height: 20px;
+            margin-right: 8px;
+            border-radius: 4px;
+        }
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        button {
+            padding: 12px 20px;
+            background: linear-gradient(to bottom, #3498db, #2980b9);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+            flex: 1;
+            min-width: 150px;
+        }
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.15);
+            background: linear-gradient(to bottom, #2980b9, #256a9e);
+        }
+        #defaultBtn {
+            background: linear-gradient(to bottom, #95a5a6, #7f8c8d);
+        }
+        #defaultBtn:hover {
+            background: linear-gradient(to bottom, #7f8c8d, #6c7b7d);
+        }
+        #applyBtn {
+            background: linear-gradient(to bottom, #27ae60, #219653);
+        }
+        #applyBtn:hover {
+            background: linear-gradient(to bottom, #219653, #1e8449);
+        }
+        .layer-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 15px 0;
+        }
+        .layer-table th, .layer-table td {
+            padding: 10px;
+            text-align: left;
+            border-bottom: 1px solid #ddd;
+        }
+        .layer-table th {
+            background-color: #f2f2f2;
+        }
+        .layer-table tr:hover {
+            background-color: #f5f5f5;
+        }
+        .status {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 5px;
+            text-align: center;
+            font-weight: 600;
+        }
+        .status.applied {
+            background-color: #d4edda;
+            color: #155724;
+        }
+        .status.default {
+            background-color: #e2e3e5;
+            color: #383d41;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <h1>Vector Tile Layer Styling Guide</h1>
+        <p class="description">How to style the layers you've discovered</p>
+    </header>
+
+    <div class="container">
+        <div class="card">
+            <h3>Interactive Map with Styled Layers</h3>
+            <div id="map"></div>
+            <div class="coords-panel" id="coords">Click on the map to get coordinates</div>
+            <div class="legend">
+                <h4>Layer Styles</h4>
+                <div class="legend-item">
+                    <div class="legend-color" style="background-color: #4caf50;"></div>
+                    <span>Woods/Forest</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background-color: #d7ccc8;"></div>
+                    <span>Farmland/Orchard</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background-color: #aed581;"></div>
+                    <span>Grass/Scrub</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background-color: #64b5f6;"></div>
+                    <span>Ocean</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background-color: #ff6b6b;"></div>
+                    <span>Primary Roads</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background-color: #ffa726;"></div>
+                    <span>Secondary Roads</span>
+                </div>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h3>Layer Styling Guide</h3>
+            
+            <div class="instructions">
+                <p>Based on your discovered layers, here's how to style them in your index.htm:</p>
+            </div>
+            
+            <div id="status" class="status applied">Custom styles applied</div>
+            
+            <table class="layer-table">
+                <thead>
+                    <tr>
+                        <th>Layer</th>
+                        <th>Class:Subclass</th>
+                        <th>Suggested Style</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>Primary Road</td>
+                        <td>primary:unknown</td>
+                        <td style="color: #ff6b6b;">Red, thick line</td>
+                    </tr>
+                    <tr>
+                        <td>Wood/Forest</td>
+                        <td>wood:forest</td>
+                        <td style="color: #4caf50;">Green fill</td>
+                    </tr>
+                    <tr>
+                        <td>Ocean</td>
+                        <td>ocean:unknown</td>
+                        <td style="color: #64b5f6;">Blue fill</td>
+                    </tr>
+                    <tr>
+                        <td>Grass/Scrub</td>
+                        <td>grass:scrub</td>
+                        <td style="color: #aed581;">Light green fill</td>
+                    </tr>
+                    <tr>
+                        <td>Farmland/Orchard</td>
+                        <td>farmland:orchard</td>
+                        <td style="color: #d7ccc8;">Light brown fill</td>
+                    </tr>
+                    <tr>
+                        <td>Grass</td>
+                        <td>grass:grass</td>
+                        <td style="color: #aed581;">Light green fill</td>
+                    </tr>
+                    <tr>
+                        <td>Secondary Road</td>
+                        <td>secondary:unknown</td>
+                        <td style="color: #ffa726;">Orange line</td>
+                    </tr>
+                </tbody>
+            </table>
+            
+            <div class="code-block">
+// In your vectorTileLayerStyles object, add these styles:<br>
+vectorTileLayerStyles: {<br>
+&nbsp;&nbsp;// Handle roads with network property<br>
+&nbsp;&nbsp;'road': function(properties) {<br>
+&nbsp;&nbsp;&nbsp;&nbsp;const network = properties.network;<br>
+&nbsp;&nbsp;&nbsp;&nbsp;if (network === 'road') {<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;const cls = properties.class;<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;if (cls === 'primary') {<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;return { color: '#ff6b6b', weight: 3, opacity: 0.9 };<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;} else if (cls === 'secondary') {<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;return { color: '#ffa726', weight: 2, opacity: 0.8 };<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;return { color: '#cccccc', weight: 1, opacity: 0.5 }; // Default for other roads<br>
+&nbsp;&nbsp;},<br>
+<br>
+&nbsp;&nbsp;// Handle land features with class/subclass<br>
+&nbsp;&nbsp;'landuse': function(properties) {<br>
+&nbsp;&nbsp;&nbsp;&nbsp;const cls = properties.class;<br>
+&nbsp;&nbsp;&nbsp;&nbsp;const subclass = properties.subclass;<br>
+&nbsp;&nbsp;&nbsp;&nbsp;<br>
+&nbsp;&nbsp;&nbsp;&nbsp;if (cls === 'wood' && subclass === 'forest') {<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;return { fillColor: '#4caf50', fillOpacity: 0.8, weight: 0 };<br>
+&nbsp;&nbsp;&nbsp;&nbsp;} else if (cls === 'farmland' && subclass === 'orchard') {<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;return { fillColor: '#d7ccc8', fillOpacity: 0.7, weight: 0 };<br>
+&nbsp;&nbsp;&nbsp;&nbsp;} else if (cls === 'grass') {<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;if (subclass === 'scrub' || subclass === 'grass') {<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;return { fillColor: '#aed581', fillOpacity: 0.6, weight: 0 };<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;return { fillColor: '#cccccc', fillOpacity: 0.2, weight: 0 }; // Default for other landuse<br>
+&nbsp;&nbsp;},<br>
+<br>
+&nbsp;&nbsp;// Handle water features<br>
+&nbsp;&nbsp;'water': function(properties) {<br>
+&nbsp;&nbsp;&nbsp;&nbsp;const cls = properties.class;<br>
+&nbsp;&nbsp;&nbsp;&nbsp;if (cls === 'ocean') {<br>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;return { fillColor: '#64b5f6', fillOpacity: 0.7, weight: 0 };<br>
+&nbsp;&nbsp;&nbsp;&nbsp;}<br>
+&nbsp;&nbsp;&nbsp;&nbsp;return { fillColor: '#64b5f6', fillOpacity: 0.5, weight: 0 }; // Default for other water<br>
+&nbsp;&nbsp;}<br>
+}
+            </div>
+            
+            <div class="controls">
+                <button id="applyBtn">Apply These Styles</button>
+                <button id="defaultBtn">Show Default Styling</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize the map
+        var map = L.map('map').setView([45.1, 15.2], 8);
+        
+        // Add OSM base layer
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            opacity: 0.7
+        }).addTo(map);
+        
+        var vectorTiles = null;
+        
+        // Function to apply the recommended styles
+        function applyStyles() {
+            // Remove existing tiles
+            if (vectorTiles) {
+                map.removeLayer(vectorTiles);
+            }
+            
+            // Create styles based on your discovered layers
+            vectorTiles = L.vectorGrid.protobuf(
+                'https://mjestopodsuncem.synology.me/tiles/osm_croatia/{z}/{x}/{y}.pbf',
+                {
+                    vectorTileLayerStyles: {
+                        // Handle roads with network property
+                        'road': function(properties) {
+                            const network = properties.network;
+                            if (network === 'road') {
+                                const cls = properties.class;
+                                if (cls === 'primary') {
+                                    return { color: '#ff6b6b', weight: 3, opacity: 0.9 };
+                                } else if (cls === 'secondary') {
+                                    return { color: '#ffa726', weight: 2, opacity: 0.8 };
+                                }
+                            }
+                            return { color: '#cccccc', weight: 1, opacity: 0.5 }; // Default for other roads
+                        },
+                        
+                        // Handle land features with class/subclass
+                        'landuse': function(properties) {
+                            const cls = properties.class;
+                            const subclass = properties.subclass;
+                            
+                            if (cls === 'wood' && subclass === 'forest') {
+                                return { fillColor: '#4caf50', fillOpacity: 0.8, weight: 0 };
+                            } else if (cls === 'farmland' && subclass === 'orchard') {
+                                return { fillColor: '#d7ccc8', fillOpacity: 0.7, weight: 0 };
+                            } else if (cls === 'grass') {
+                                if (subclass === 'scrub' || subclass === 'grass') {
+                                    return { fillColor: '#aed581', fillOpacity: 0.6, weight: 0 };
+                                }
+                            }
+                            return { fillColor: '#cccccc', fillOpacity: 0.2, weight: 0 }; // Default for other landuse
+                        },
+                        
+                        // Handle natural features
+                        'natural': function(properties) {
+                            const cls = properties.class;
+                            const subclass = properties.subclass;
+                            
+                            if (cls === 'wood' && subclass === 'forest') {
+                                return { fillColor: '#4caf50', fillOpacity: 0.8, weight: 0 };
+                            } else if (cls === 'grass') {
+                                if (subclass === 'scrub' || subclass === 'grass') {
+                                    return { fillColor: '#aed581', fillOpacity: 0.6, weight: 0 };
+                                }
+                            }
+                            return { fillColor: '#cccccc', fillOpacity: 0.2, weight: 0 }; // Default for other natural features
+                        },
+                        
+                        // Handle water features
+                        'water': function(properties) {
+                            const cls = properties.class;
+                            if (cls === 'ocean') {
+                                return { fillColor: '#64b5f6', fillOpacity: 0.7, weight: 0 };
+                            }
+                            return { fillColor: '#64b5f6', fillOpacity: 0.5, weight: 0 }; // Default for other water
+                        }
+                    },
+                    maxNativeZoom: 14,
+                    maxZoom: 19,
+                    interactive: true
+                }
+            ).addTo(map);
+            
+            // Set up click event to show layer information
+            vectorTiles.on('click', function(e) {
+                if (e.layer && e.layer.properties) {
+                    const props = e.layer.properties;
+                    const layerClass = props.class || 'unknown';
+                    const subclass = props.subclass || 'unknown';
+                    
+                    const coords = e.latlng.lat.toFixed(6) + ', ' + e.latlng.lng.toFixed(6);
+                    document.getElementById('coords').innerHTML = 
+                        `Coordinates: ${coords}<br>Layer: ${layerClass}:${subclass}`;
+                }
+            });
+            
+            // Update status
+            document.getElementById('status').textContent = 'Custom styles applied';
+            document.getElementById('status').className = 'status applied';
+        }
+        
+        // Function to show default styling
+        function showDefault() {
+            // Remove existing tiles
+            if (vectorTiles) {
+                map.removeLayer(vectorTiles);
+            }
+            
+            // Create a simple default style
+            vectorTiles = L.vectorGrid.protobuf(
+                'https://mjestopodsuncem.synology.me/tiles/osm_croatia/{z}/{x}/{y}.pbf',
+                {
+                    vectorTileLayerStyles: {
+                        '*': { 
+                            color: '#cccccc', 
+                            weight: 1, 
+                            opacity: 0.5,
+                            fillColor: '#cccccc',
+                            fillOpacity: 0.2
+                        }
+                    },
+                    maxNativeZoom: 14,
+                    maxZoom: 19,
+                    interactive: true
+                }
+            ).addTo(map);
+            
+            // Set up click event to show layer information
+            vectorTiles.on('click', function(e) {
+                if (e.layer && e.layer.properties) {
+                    const props = e.layer.properties;
+                    const layerClass = props.class || 'unknown';
+                    const subclass = props.subclass || 'unknown';
+                    
+                    const coords = e.latlng.lat.toFixed(6) + ', ' + e.latlng.lng.toFixed(6);
+                    document.getElementById('coords').innerHTML = 
+                        `Coordinates: ${coords}<br>Layer: ${layerClass}:${subclass}`;
+                }
+            });
+            
+            // Update status
+            document.getElementById('status').textContent = 'Default styling applied';
+            document.getElementById('status').className = 'status default';
+        }
+        
+        // Set up button event listeners
+        document.getElementById('applyBtn').addEventListener('click', applyStyles);
+        document.getElementById('defaultBtn').addEventListener('click', showDefault);
+        
+        // Add click coordinates display
+        map.on('click', function(e) {
+            var coords = e.latlng.lat.toFixed(6) + ', ' + e.latlng.lng.toFixed(6);
+            document.getElementById('coords').innerHTML = 'Coordinates: ' + coords;
+        });
+
+        // Start with the recommended styles
+        applyStyles();
+    </script>
+</body>
+</html>

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Croatia Map - NO BLUE CRAP FINAL</title>
+    <link rel="stylesheet" href="./leaflet.css" />
+    <script src="./leaflet.js"></script>
+    <script src="https://unpkg.com/leaflet.vectorgrid@1.3.0/dist/Leaflet.VectorGrid.bundled.js"></script>
+    <style>
+        #map { width: 100%; height: 600px; }
+        .controls { 
+            position: absolute; top: 10px; right: 10px; z-index: 1000; 
+            background: white; padding: 10px; border-radius: 5px;
+            max-width: 300px;
+        }
+        .coords-panel {
+            position: absolute; bottom: 10px; left: 10px; z-index: 1000;
+            background: white; padding: 10px; border-radius: 5px;
+        }
+        button { margin: 2px; padding: 5px; width: 100%; }
+        .active { background: #4caf50; color: white; }
+    </style>
+</head>
+<body>
+    <div id="map"></div>
+    <div class="controls">
+        <button onclick="showWoodsOnly()">Woods Only</button>
+        <button onclick="showFarmlandOnly()">Farmland Only</button>
+        <button onclick="showRoadsOnly()">Roads Only</button>
+        <button onclick="showBoundariesOnly()">Boundaries Only</button>
+        <button onclick="showAllLayers()">All Layers</button>
+        <button onclick="showNothing()">Hide Everything</button>
+        <button onclick="discoverLayers()">Discover Layers</button>
+    </div>
+    <div class="coords-panel" id="coords">
+        Status: Loading...
+    </div>
+
+    <script>
+        // Fix Leaflet marker icon paths
+        delete L.Icon.Default.prototype._getIconUrl;
+        L.Icon.Default.mergeOptions({
+            iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.1/images/marker-icon-2x.png',
+            iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.1/images/marker-icon.png',
+            shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.1/images/marker-shadow.png',
+        });
+
+        var map = L.map('map').setView([45.1, 15.2], 8);
+        var vectorTiles = null;
+        var clickMarker = null;
+        var discoveredLayers = new Set();
+
+        // Add OSM base layer
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            opacity: 0.7
+        }).addTo(map);
+
+        // FUNCTION TO CREATE STYLES THAT EXCLUDE UNWANTED LAYERS
+        function createStyle(visibleLayers) {
+            var style = {};
+            
+            // Add only the layers we want to show
+            if (visibleLayers.includes('wood')) {
+                style['wood'] = { fillColor: '#4caf50', fillOpacity: 0.8, weight: 0 };
+                style['forest'] = { fillColor: '#2e7d32', fillOpacity: 0.8, weight: 0 };
+            }
+            if (visibleLayers.includes('farmland')) {
+                style['farmland'] = { fillColor: '#d7ccc8', fillOpacity: 0.7, weight: 0 };
+            }
+            if (visibleLayers.includes('road')) {
+                style['road'] = { color: '#ff6b6b', weight: 1, opacity: 0.8 };
+            }
+            if (visibleLayers.includes('boundary')) {
+                style['boundary'] = { color: '#ff0000', weight: 3, opacity: 0.9 };
+                style['admin'] = { color: '#ff6b6b', weight: 2, opacity: 0.8 };
+            }
+            
+            // EXPLICITLY set all other layers to invisible
+            // We'll use a different approach since '*' wildcard isn't working
+            return style;
+        }
+
+        // ALTERNATIVE APPROACH: Use a proxy to catch all undefined layers
+        function createStrictStyle(baseStyle) {
+            return new Proxy(baseStyle, {
+                get: function(target, property) {
+                    if (property in target) {
+                        return target[property];
+                    }
+                    // Return invisible style for any unknown layer
+                    return {
+                        fill: false,
+                        weight: 0,
+                        opacity: 0,
+                        fillOpacity: 0,
+                        color: 'transparent'
+                    };
+                }
+            });
+        }
+
+        function loadStyle(styleName) {
+            // Remove existing tiles
+            if (vectorTiles) {
+                map.removeLayer(vectorTiles);
+                vectorTiles = null;
+            }
+
+            if (styleName === 'hidden') {
+                document.getElementById('coords').innerHTML = 'Everything hidden!';
+                return;
+            }
+
+            // Create style with ONLY the layers we want
+            var visibleLayers = [];
+            var baseStyle = {};
+            
+            switch(styleName) {
+                case 'woods':
+                    visibleLayers = ['wood'];
+                    baseStyle = {
+                        'wood': { fillColor: 'green', fillOpacity: 0.8, weight: 3 },
+                        'forest': { fillColor: 'darkgreen', fillOpacity: 0.8, weight: 4 }
+                    };
+                    break;
+                case 'farmland':
+                    visibleLayers = ['farmland'];
+                    baseStyle = {
+                        'farmland': { fillColor: '#d7ccc8', fillOpacity: 0.7, weight: 0 }
+                    };
+                    break;
+                case 'roads':
+                    visibleLayers = ['road'];
+                    baseStyle = {
+                        'road': { color: '#ff6b6b', weight: 1, opacity: 0.8 }
+                    };
+                    break;
+                case 'boundaries':
+                    visibleLayers = ['boundary'];
+                    baseStyle = {
+                        'boundary': { color: '#ff0000', weight: 3, opacity: 0.9 },
+                        'admin': { color: '#ff6b6b', weight: 2, opacity: 0.8 }
+                    };
+                    break;
+                case 'allLayers':
+                    visibleLayers = ['wood', 'farmland', 'road', 'boundary'];
+                    baseStyle = {
+                        'wood': { fillColor: 'green', fillOpacity: 1, weight: 1 },
+                        'forest': { fillColor: '#2e7d32', fillOpacity: 0.8, weight: 0 },
+                        'farmland': { fillColor: '#d7ccc8', fillOpacity: 0.7, weight: 0 },
+                        'road': { color: 'black', weight: 1, opacity: 1 },
+                        'boundary': { color: '#ff0000', weight: 3, opacity: 0.9 },
+                        'admin': { color: '#ff6b6b', weight: 2, opacity: 0.8 }
+                    };
+                    break;
+            }
+
+            // Use the strict style that makes everything else invisible
+            var strictStyle = createStrictStyle(baseStyle);
+
+            // Load the style
+            vectorTiles = L.vectorGrid.protobuf(
+                'https://mjestopodsuncem.synology.me/tiles/osm_croatia/{z}/{x}/{y}.pbf',
+                {
+                    vectorTileLayerStyles: strictStyle,
+                    maxNativeZoom: 14,
+                    maxZoom: 19,
+                    interactive: false
+                }
+            ).addTo(map);
+
+            vectorTiles.on('load', function() {
+                console.log('✓ Loaded with strict style');
+                document.getElementById('coords').innerHTML = `Showing: ${styleName}`;
+            });
+
+            vectorTiles.on('error', function(e) {
+                console.log('Error:', e);
+                document.getElementById('coords').innerHTML = 'Error loading tiles';
+            });
+        }
+
+        function discoverLayers() {
+            // Create a temporary layer to discover what's available
+            var discoveryLayer = L.vectorGrid.protobuf(
+                'https://mjestopodsuncem.synology.me/tiles/osm_croatia/{z}/{x}/{y}.pbf',
+                {
+                    vectorTileLayerStyles: {
+                        '*': { 
+                            color: '#ff0000', 
+                            weight: 3, 
+                            opacity: 0.8,
+                            fillColor: '#00ff00',
+                            fillOpacity: 0.4
+                        }
+                    },
+                    maxNativeZoom: 14,
+                    maxZoom: 19,
+                    interactive: true
+                }
+            ).addTo(map);
+
+            discoveryLayer.on('click', function(e) {
+                if (e.layer && e.layer.properties) {
+                    var layerName = e.layer.properties.layer || e.layer.properties.sourceLayer || 'unknown';
+                    discoveredLayers.add(layerName);
+                    console.log('Discovered layer:', layerName);
+                    alert('Discovered layer: ' + layerName + '\nAll layers: ' + Array.from(discoveredLayers).join(', '));
+                }
+            });
+
+            setTimeout(function() {
+                map.removeLayer(discoveryLayer);
+                console.log('Discovered layers:', Array.from(discoveredLayers));
+            }, 5000);
+        }
+
+        // Simple button functions
+        function showWoodsOnly() { loadStyle('woods'); }
+        function showFarmlandOnly() { loadStyle('farmland'); }
+        function showRoadsOnly() { loadStyle('roads'); }
+        function showBoundariesOnly() { loadStyle('boundaries'); }
+        function showAllLayers() { loadStyle('allLayers'); }
+        function showNothing() { loadStyle('hidden'); }
+
+        // Click for coordinates
+        map.on('click', function(e) {
+            var lat = e.latlng.lat.toFixed(6);
+            var lng = e.latlng.lng.toFixed(6);
+            
+            document.getElementById('coords').innerHTML = 
+                `Lat: ${lat}<br>Lng: ${lng}<br>Zoom: ${map.getZoom()}`;
+            
+            if (clickMarker) map.removeLayer(clickMarker);
+            
+            clickMarker = L.marker([lat, lng])
+                .addTo(map)
+                .bindPopup(`Coordinates:<br>${lat}, ${lng}`)
+                .openPopup();
+            
+            navigator.clipboard.writeText(`${lat}, ${lng}`);
+        });
+
+        // Start with all layers
+        showAllLayers();
+
+    </script>
+</body>
+</html>
